@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Karkusha Coin Cloud</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --primary: #2ecc71; --bg: #121212; --card: #1e1e1e;
+            --accent: #f1c40f; --danger: #e74c3c; --purple: #8e44ad; --blue: #3498db;
+        }
+
+        body {
+            font-family: -apple-system, sans-serif; background-color: var(--bg); color: white;
+            margin: 0; display: flex; flex-direction: column; align-items: center;
+            overflow: hidden; touch-action: manipulation; min-height: 100vh;
+        }
+
+        .app-container { width: 100%; max-width: 400px; height: 100vh; display: flex; flex-direction: column; padding: 15px; box-sizing: border-box; }
+
+        .splash-container { position: relative; margin-bottom: 20px; text-align: center; }
+        .splash-text {
+            color: var(--accent); font-weight: bold; font-size: 16px;
+            display: inline-block; transform: rotate(-15deg);
+            animation: bounce 0.5s infinite alternate; text-shadow: 2px 2px 0px #000;
+        }
+        @keyframes bounce { from { transform: rotate(-15deg) scale(1); } to { transform: rotate(-15deg) scale(1.1); } }
+
+        .auth-screen { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+        input { background: #252525; border: 2px solid #333; color: white; padding: 15px; border-radius: 12px; margin-bottom: 10px; font-size: 16px; }
+
+        #game-screen { display: none; flex-direction: column; align-items: center; flex: 1; width: 100%; }
+        .stats-box { background: var(--card); width: 100%; padding: 15px; border-radius: 20px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+        .balance-text { font-size: 32px; font-weight: bold; color: var(--accent); margin: 5px 0; }
+        
+        .xp-bar-container { width: 100%; background: #333; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 10px; }
+        #xp-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+
+        #coin-container { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; position: relative; }
+        #coin { font-size: 130px; cursor: pointer; user-select: none; transition: transform 0.05s; z-index: 10; }
+        #coin:active { transform: scale(0.9); }
+
+        .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; padding-bottom: 10px; }
+        .btn { background: var(--primary); border: none; color: white; padding: 12px; border-radius: 12px; font-weight: bold; cursor: pointer; }
+
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; }
+        .modal-content { background: var(--card); padding: 20px; border-radius: 25px; margin: 15% auto; max-width: 320px; text-align: center; }
+
+        .skin-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+        .skin-option { font-size: 30px; cursor: pointer; padding: 5px; border-radius: 10px; position: relative; }
+        .skin-locked { opacity: 0.3; filter: grayscale(1); }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="auth-screen" class="auth-screen">
+        <div class="splash-container">
+            <h1 style="color:var(--primary); font-size: 36px; margin: 0;">Karkusha Coin</h1>
+            <div class="splash-text">ОБЛАКО АКТИВНО!</div>
+        </div>
+        <input type="text" id="username" placeholder="Логин">
+        <input type="password" id="password" placeholder="Пароль">
+        <button class="btn" onclick="auth()">Войти / Создать</button>
+        <p style="font-size: 12px; opacity: 0.5; margin-top: 15px;">Данные сохраняются вечно</p>
+    </div>
+
+    <div id="game-screen">
+        <div class="stats-box">
+            <div id="player-tag" style="opacity: 0.5; font-size: 12px;"></div>
+            <div class="balance-text"><span id="balance">0</span> 💰</div>
+            <div class="xp-bar-container"><div id="xp-fill"></div></div>
+            <div style="font-size: 12px; margin-top:5px;">Lvl <span id="level">1</span> | Клик: <span id="pwr">1</span></div>
+        </div>
+
+        <div id="coin-container">
+            <div id="coin" onclick="clickCoin(event)">🦜</div>
+        </div>
+
+        <div class="menu-grid">
+            <button class="btn" onclick="openModal('shop')">🛒 Магазин</button>
+            <button class="btn" onclick="openModal('leaderboard')">🏆 Топ</button>
+            <button class="btn" style="background:var(--danger); grid-column: span 2;" onclick="location.reload()">Выход</button>
+        </div>
+    </div>
+</div>
+
+<div id="shop" class="modal" onclick="if(event.target==this) closeModal('shop')">
+    <div class="modal-content">
+        <h3>Магазин</h3>
+        <button class="btn" style="width:100%; margin-bottom:8px" onclick="buy('click')">Улучшить клюв — <span id="c-cost">50</span> 💰</button>
+        <button class="btn" style="width:100%; margin-bottom:8px" onclick="buy('auto')">Авто-птица — <span id="a-cost">150</span> 💰</button>
+        <p><b>Твоя эволюция:</b></p>
+        <div id="skin-list" class="skin-list"></div>
+        <button class="btn" style="background:var(--danger); margin-top:15px; width:100%" onclick="closeModal('shop')">Закрыть</button>
+    </div>
+</div>
+
+<div id="leaderboard" class="modal" onclick="if(event.target==this) closeModal('leaderboard')">
+    <div class="modal-content">
+        <h3>🏆 Топ-5 Мира</h3>
+        <div id="lb-list" style="text-align: left; margin: 15px 0;"></div>
+        <button class="btn" style="background:var(--danger); width:100%" onclick="closeModal('leaderboard')">Закрыть</button>
+    </div>
+</div>
+
+<script>
+    // ТВОИ ДАННЫЕ FIREBASE УЖЕ ВСТАВЛЕНЫ:
+    const firebaseConfig = {
+        apiKey: "AIzaSyACm-Xtf2JA1oQqwo99gSMMH276IZV7pUA",
+        authDomain: "kushakoin.firebaseapp.com",
+        databaseURL: "https://kushakoin-default-rtdb.firebaseio.com",
+        projectId: "kushakoin",
+        storageBucket: "kushakoin.firebasestorage.app",
+        messagingSenderId: "915133028438",
+        appId: "1:915133028438:web:88e156ff39ebd38b8143f7",
+        measurementId: "G-QTT222BJF0"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    let user = null;
+
+    const skins = [
+        {e: '🦜', lvl: 1}, {e: '🐤', lvl: 3}, {e: '🦉', lvl: 5}, {e: '🦅', lvl: 8},
+        {e: '🔥', lvl: 10}, {e: '🤖', lvl: 15}, {e: '🐲', lvl: 20}
+    ];
+
+    async function auth() {
+        const n = document.getElementById('username').value.trim().toLowerCase();
+        const p = document.getElementById('password').value.trim();
+        if(!n || !p) return alert("Введи данные!");
+
+        const snapshot = await db.ref('users/' + n).once('value');
+        const data = snapshot.val();
+
+        if (data) {
+            if (data.password !== p) return alert("Неверный пароль!");
+            user = data;
+        } else {
+            user = { name: n, password: p, balance: 0, clickPower: 1, autoPower: 0, level: 1, xp: 0, skin: '🦜' };
+            await db.ref('users/' + n).set(user);
+        }
+        startGame();
+    }
+
+    function startGame() {
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'flex';
+        document.getElementById('player-tag').innerText = "Аккаунт: " + user.name;
+        renderSkins();
+        updateUI();
+
+        // Облачное сохранение каждые 10 секунд
+        setInterval(() => { if(user) db.ref('users/' + user.name).update(user); }, 10000);
+        
+        // Автокликер
+        setInterval(() => {
+            if(user.autoPower > 0) {
+                user.balance += user.autoPower/10;
+                user.xp += 0.05;
+                updateUI();
+            }
+        }, 100);
+    }
+
+    function clickCoin(e) {
+        user.balance += user.clickPower;
+        user.xp += 2;
+        if(user.xp >= user.level * 100) { user.xp = 0; user.level++; alert("НОВЫЙ УРОВЕНЬ!"); renderSkins(); }
+        updateUI();
+    }
+
+    function buy(type) {
+        let cost = type === 'click' ? user.clickPower * 50 : (user.autoPower + 1) * 150;
+        if(user.balance >= cost) {
+            user.balance -= cost;
+            if(type === 'click') user.clickPower++; else user.autoPower++;
+            updateUI();
+            db.ref('users/' + user.name).update(user);
+        }
+    }
+
+    function setSkin(s) { user.skin = s; updateUI(); db.ref('users/' + user.name).update(user); }
+
+    function updateUI() {
+        document.getElementById('balance').innerText = Math.floor(user.balance);
+        document.getElementById('level').innerText = user.level;
+        document.getElementById('pwr').innerText = user.clickPower;
+        document.getElementById('coin').innerText = user.skin;
+        document.getElementById('xp-fill').style.width = (user.xp / (user.level * 100)) * 100 + '%';
+        document.getElementById('c-cost').innerText = user.clickPower * 50;
+        document.getElementById('a-cost').innerText = (user.autoPower + 1) * 150;
+    }
+
+    function renderSkins() {
+        const list = document.getElementById('skin-list');
+        list.innerHTML = skins.map(s => {
+            const locked = user.level < s.lvl;
+            return `<div class="skin-option ${locked ? 'skin-locked' : ''}" onclick="${locked ? '' : `setSkin('${s.e}')`}">
+                ${s.e} ${locked ? `<span style="font-size:10px;display:block">Lvl ${s.lvl}</span>` : ''}
+            </div>`;
+        }).join('');
+    }
+
+    function openModal(id) {
+        document.getElementById(id).style.display = 'block';
+        if(id === 'leaderboard') {
+            db.ref('users').orderByChild('balance').limitToLast(5).once('value', (snap) => {
+                let items = [];
+                snap.forEach(child => { items.push(child.val()); });
+                items.reverse();
+                document.getElementById('lb-list').innerHTML = items.map((u, i) => 
+                    `<div>${i+1}. <b>${u.name}</b>: ${Math.floor(u.balance)} 💰</div>`).join('');
+            });
+        }
+    }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+</script>
+</body>
+</html>
